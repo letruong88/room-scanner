@@ -170,6 +170,7 @@ textarea{width:100%;min-height:120px;font:14px/1.4 ui-monospace,monospace;border
       <h2>Quét phòng bằng camera</h2>
       <div class="status" id="xrStatus">Đang kiểm tra thiết bị…</div>
       <button class="pri" id="arStart" disabled>Bắt đầu quét AR</button>
+      <pre id="xrDiag" class="status" style="white-space:pre-wrap;font-size:13px" hidden></pre>
       <ol>
         <li>Đi quanh phòng, hướng camera xuống sàn cho đến khi vòng tròn ngắm hiện ra.</li>
         <li>Chế độ <b>Sàn</b>: đặt điểm ở từng góc chân tường theo thứ tự. Chạm lại điểm đầu (hoặc bấm Khép sàn) để khép kín.</li>
@@ -570,8 +571,9 @@ $('arStart').onclick=async()=>{
     if(!AR)initAR();
     const ov={root:$('arui')},cfgs=[{requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay'],domOverlay:ov},{optionalFeatures:['hit-test','dom-overlay'],domOverlay:ov},{optionalFeatures:['dom-overlay'],domOverlay:ov},{}];
     let ses=null,lastErr=null;
-    for(const c of cfgs){try{ses=await navigator.xr.requestSession('immersive-ar',c);break}catch(e){lastErr=e}}
-    if(!ses)throw lastErr;
+    const dg=[];for(const c of cfgs){const nmc=(c.requiredFeatures||[]).concat(c.optionalFeatures||[]).join('+')||'cơ bản';try{ses=await navigator.xr.requestSession('immersive-ar',c);dg.push('✓ '+nmc);break}catch(e){lastErr=e;dg.push('✗ '+nmc+': '+(e.name||'')+' '+(e.message||e))}}
+    $('xrDiag').hidden=false;$('xrDiag').textContent='Chẩn đoán AR:\n'+dg.join('\n')+'\n'+navigator.userAgent;
+    if(!ses){toast('Máy không mở được phiên AR nào. Xem phần Chẩn đoán bên dưới nút.');return}
     $('arui').hidden=false;AR.r.domElement.style.display='block';
     AR.r.xr.setReferenceSpaceType('local');await AR.r.xr.setSession(ses);
     AR.noHit=false;AR.cp=null;
