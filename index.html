@@ -507,7 +507,7 @@ function initAR(){
   const g=new THREE.Group();s.add(g);
   AR={r,s,c,ret,live,g,hts:null,tags:[]};
 }
-function arPoint(){if(!AR.ret.visible)return null;return new THREE.Vector3().setFromMatrixPosition(AR.ret.matrix)}
+function arPoint(){if(AR.noHit)return AR.cp?AR.cp.clone():null;if(!AR.ret.visible)return null;return new THREE.Vector3().setFromMatrixPosition(AR.ret.matrix)}
 function arRebuild(){
   const g=AR.g;while(g.children.length){const o=g.children.pop();o.geometry&&o.geometry.dispose()}
   $('arlbl').innerHTML='';AR.tags=[];
@@ -546,9 +546,10 @@ function arFrame(t,frame){
     lv.innerHTML=L(d)+'<small>'+(AS.mode==='floor'?'Cạnh sàn đang đo':AS.mode==='height'?'Chênh cao':'Khoảng cách')+'</small>';
   }else{
     AR.live.visible=false;
-    lv.innerHTML=p?(AS.mode==='floor'?(AS.closed?'Sàn đã khép':'Góc '+(F.length+1))+'<small>'+(AS.closed?'Bấm Xong hoặc đo tiếp':'Ngắm vào góc chân tường rồi bấm Đặt điểm')+'</small>':AS.mode==='height'?'Điểm chân tường<small>Sau đó ngắm mép trần trên cùng bức tường</small>':'Điểm đầu<small>Ngắm điểm bắt đầu đo</small>'):'Tìm bề mặt…<small>Di chuyển điện thoại chậm</small>';
+    lv.innerHTML=AR.noHit&&p?(AS.mode==='height'?(AS.pend?'Đưa điện thoại lên mép trần':'Đặt điện thoại chạm sàn sát tường'):'Đặt điện thoại chạm '+(AS.mode==='floor'?'góc '+(F.length+1):'điểm cần đo'))+'<small>Cạnh dưới điện thoại chạm điểm rồi bấm Đặt điểm</small>':p?(AS.mode==='floor'?(AS.closed?'Sàn đã khép':'Góc '+(F.length+1))+'<small>'+(AS.closed?'Bấm Xong hoặc đo tiếp':'Ngắm vào góc chân tường rồi bấm Đặt điểm')+'</small>':AS.mode==='height'?'Điểm chân tường<small>Sau đó ngắm mép trần trên cùng bức tường</small>':'Điểm đầu<small>Ngắm điểm bắt đầu đo</small>'):'Tìm bề mặt…<small>Di chuyển điện thoại chậm</small>';
   }
   r.render(AR.s,AR.c);
+  if(AR.noHit){const xc=r.xr.getCamera(AR.c);AR.cp=new THREE.Vector3().setFromMatrixPosition(xc.matrixWorld)}
   const cam=r.xr.getCamera(AR.c),cc=cam.cameras&&cam.cameras[0]||cam,v=new THREE.Vector3();
   AR.tags.forEach(t=>{v.copy(t.p).project(cc);const vis=v.z<1&&Math.abs(v.x)<1.2&&Math.abs(v.y)<1.2;t.el.style.display=vis?'':'none';if(vis){t.el.style.left=(v.x+1)/2*innerWidth+'px';t.el.style.top=(1-v.y)/2*innerHeight+'px'}});
 }
@@ -567,10 +568,14 @@ function arFinish(){
 $('arStart').onclick=async()=>{
   try{
     if(!AR)initAR();
-    const ses=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay'],domOverlay:{root:$('arui')}});
+    const ov={root:$('arui')},cfgs=[{requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay'],domOverlay:ov},{optionalFeatures:['hit-test','dom-overlay'],domOverlay:ov},{optionalFeatures:['dom-overlay'],domOverlay:ov},{}];
+    let ses=null,lastErr=null;
+    for(const c of cfgs){try{ses=await navigator.xr.requestSession('immersive-ar',c);break}catch(e){lastErr=e}}
+    if(!ses)throw lastErr;
     $('arui').hidden=false;AR.r.domElement.style.display='block';
     AR.r.xr.setReferenceSpaceType('local');await AR.r.xr.setSession(ses);
-    const vs=await ses.requestReferenceSpace('viewer');AR.hts=await ses.requestHitTestSource({space:vs});
+    AR.noHit=false;AR.cp=null;
+    try{const vs=await ses.requestReferenceSpace('viewer');AR.hts=await ses.requestHitTestSource({space:vs})}catch(e){AR.hts=null;AR.noHit=true;AR.ret.visible=false;$('arcross').style.display='none';toast('Máy không nhận diện bề mặt: hãy đặt điện thoại chạm vào từng điểm rồi bấm Đặt điểm')}
     ses.addEventListener('select',arPlace);
     ses.addEventListener('end',()=>{AR.hts=null;AR.r.setAnimationLoop(null);AR.r.domElement.style.display='none';$('arui').hidden=true;arFinish();showTab('plan')});
     AR.r.setAnimationLoop(arFrame);arRebuild();
